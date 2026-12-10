@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nuestro mapa de los instantes perfectos</title>
+<meta name="claude:search" content="Mapa real de Cartagena de Indias, teñido de atardecer y neón, donde una historia se le cuenta a una persona recorriendo la ciudad. Capítulos con escenas de cine, fichas con narración, fotos y canciones, e hilos que unen los recuerdos. Archivo geográfico personal y romántico.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&family=Instrument+Serif:ital@0;1&display=swap">
+<style>
+/* VOICE: una carta a ale, contada con la ciudad.
+   IDEA: Cartagena real como archivo; cada lugar guarda un momento de los dos.
+   PICTURE: el mapa de OSM en noche violeta con resplandor de atardecer; el recorrido brilla en magenta.
+   COLOUR and TYPE: índigo profundo, magenta neón, naranja atardecer, violeta y azul eléctrico; Instrument Serif + DM Sans + DM Mono.
+   LAYOUT: mapa a sangre; escenas de capítulo a pantalla completa; ficha en hoja inferior o panel lateral. */
+:root{--noche:#0D0A1F;--panel:rgba(18,11,40,.86);--hoja:#140D2E;--campo:#21174A;--hueso:#FFF1E8;--gris:#B9ACD3;--gris2:#DCCFEA;--mag:#FF3D8B;--nar:#FF8A3D;--vio:#8A5CFF;--azul:#3DB7FF;--linea:rgba(255,241,232,.14);--grad:linear-gradient(100deg,#FF8A3D,#FF3D8B 52%,#8A5CFF);color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--noche);color:var(--hueso);font:15px/1.5 'DM Sans',system-ui,sans-serif;overflow:hidden}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--azul);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#map{position:fixed;inset:0;background:#120B2A}
+.noche .leaflet-tile-pane{filter:invert(1) hue-rotate(205deg) saturate(1.15) brightness(.82) contrast(1.08)}
+.azul .leaflet-tile-pane{filter:invert(1) hue-rotate(190deg) saturate(.5) brightness(.92) contrast(.92)}
+.tinte{position:fixed;inset:0;pointer-events:none;z-index:399;mix-blend-mode:screen;background:linear-gradient(0deg,rgba(255,110,50,.26) 0%,rgba(255,61,139,.14) 30%,rgba(90,40,200,.12) 65%,rgba(40,20,110,.22) 100%);transition:opacity .6s}
+#map:not(.noche)+.tinte{opacity:0}
+.vineta{position:fixed;inset:0;pointer-events:none;z-index:400;background:radial-gradient(130% 90% at 50% 40%,transparent 55%,rgba(13,10,31,.7) 100%)}
+.leaflet-container{font-family:'DM Sans',sans-serif}
+.leaflet-control-attribution{background:rgba(13,10,31,.85)!important;color:var(--gris2)!important;font-size:11px;padding:2px 8px!important;border-radius:6px 0 0 0}
+.leaflet-control-attribution a{color:var(--hueso)!important}
+.leaflet-control-scale-line{background:rgba(13,10,31,.7);border-color:var(--gris);color:var(--gris2);font:10px 'DM Mono',monospace}
+.leaflet-bar{border:1px solid var(--linea)!important;border-radius:12px!important;overflow:hidden}
+.leaflet-bar a{background:var(--panel)!important;color:var(--hueso)!important;border-color:var(--linea)!important;width:40px!important;height:40px!important;line-height:40px!important}
+.leaflet-bottom{bottom:132px}
+.g{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.btn{min-height:50px;border-radius:999px;border:1px solid var(--linea);background:var(--panel);padding:0 18px;font-size:14px;display:inline-flex;align-items:center;justify-content:center;gap:10px}
+.btn.prim{background:var(--grad);color:#1A0B24;border:0;font-weight:600;box-shadow:0 0 24px rgba(255,61,139,.45)}
+.btn.sec{background:transparent}
+</style>
+</head>
+<body>
+<div id="map" class="noche" aria-label="Mapa de Cartagena de Indias"></div>
+<div class="tinte" aria-hidden="true"></div>
+<div class="vineta" aria-hidden="true"></div>
+
+<style>
+.intro{position:fixed;inset:0;z-index:2000;background:linear-gradient(180deg,rgba(13,10,31,.55) 0%,rgba(13,10,31,.92) 45%,rgba(40,12,60,.95) 75%,rgba(120,30,70,.9) 100%);display:flex;flex-direction:column;justify-content:flex-end;padding:max(28px,env(safe-area-inset-top)) 24px max(32px,env(safe-area-inset-bottom));transition:opacity 1s ease}
+.intro.fuera,.escena.fuera{opacity:0;pointer-events:none}
+.intro .in{max-width:560px;display:flex;flex-direction:column;gap:18px;animation:sube 1.8s cubic-bezier(.2,.7,.2,1) both}
+@keyframes sube{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:none}}
+.para{font:italic 26px 'Instrument Serif',serif;color:var(--gris2)}
+.intro h1{margin:0;font:400 clamp(58px,16.5vw,108px)/.9 'Instrument Serif',serif;letter-spacing:-.015em}
+.intro h1 i{display:inline-block;padding-right:.08em}
+.intro p{margin:0;color:var(--gris2);font-size:17px;max-width:36ch}
+.intro .bts{display:flex;flex-direction:column;gap:10px;margin-top:6px}
+.sol{position:absolute;left:50%;top:18%;width:min(70vw,420px);aspect-ratio:1;transform:translateX(-50%);border-radius:50%;background:radial-gradient(circle,rgba(255,138,61,.55),rgba(255,61,139,.25) 45%,transparent 70%);filter:blur(10px);animation:late 6s ease-in-out infinite alternate;pointer-events:none}
+@keyframes late{from{opacity:.65;transform:translateX(-50%) scale(.96)}to{opacity:1;transform:translateX(-50%) scale(1.04)}}
+</style>
+<section class="intro" id="intro" aria-label="Entrada">
+  <div class="sol" aria-hidden="true"></div>
+  <div class="in">
+    <span class="para">para ale,</span>
+    <h1>Nuestro<br>mapa de los<br><i class="g">instantes</i><br>perfectos</h1>
+    <p>Bueno, te quiero contar cómo fue todo desde el principio. Lugar por lugar, en el orden en que pasó.</p>
+    <div class="bts">
+      <button class="btn prim" id="comenzar">Empezar</button>
+      <button class="btn sec" id="libre">Ver el mapa primero</button>
+    </div>
+  </div>
+</section>
+
+<style>
+.escena{position:fixed;inset:0;z-index:1500;display:flex;flex-direction:column;justify-content:center;padding:max(40px,env(safe-area-inset-top)) 28px max(40px,env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(13,10,31,.94) 0%,rgba(13,10,31,.82) 45%,rgba(70,18,80,.78) 80%,rgba(255,110,60,.55) 100%);transition:opacity .9s ease}
+.escena .in{max-width:560px;margin:0 auto;width:100%;display:flex;flex-direction:column;gap:14px;animation:sube 1.4s cubic-bezier(.2,.7,.2,1) both}
+.escena .num{font:italic 400 clamp(90px,28vw,160px)/.8 'Instrument Serif',serif}
+.escena h2{margin:0;font:400 clamp(36px,10vw,56px)/1 'Instrument Serif',serif;text-wrap:balance}
+.escena .fechas{font:12px 'DM Mono',monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--nar)}
+.escena p{margin:6px 0 0;font:21px/1.45 'Instrument Serif',serif;color:var(--gris2);max-width:34ch}
+.escena .bts{display:flex;gap:10px;margin-top:18px;align-items:center}
+.escena .barra{height:2px;flex:1;background:rgba(255,241,232,.12);border-radius:2px;overflow:hidden}
+.escena .barra i{display:block;height:100%;width:0;background:var(--grad)}
+.escena.auto .barra i{animation:llenar 7s linear forwards}
+@keyframes llenar{to{width:100%}}
+.cifras{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px;margin:10px 0 4px}
+.cifras b{display:block;font:400 44px/1 'Instrument Serif',serif}
+.cifras span{font-size:13px;color:var(--gris)}
+</style>
+<section class="escena fuera" id="escena" aria-live="polite"></section>
+
+<style>
+.top{position:fixed;z-index:800;left:0;right:0;top:0;padding:max(12px,env(safe-area-inset-top)) 12px 0;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none}
+.top>*{pointer-events:auto}
+.marca{background:var(--panel);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--linea);border-radius:16px;padding:9px 13px}
+.marca b{display:block;font:400 18px/1.05 'Instrument Serif',serif;max-width:200px}
+.coord{font:10.5px 'DM Mono',monospace;color:var(--gris);margin-top:5px;white-space:nowrap}
+.ico{width:44px;height:44px;border-radius:50%;border:1px solid var(--linea);background:var(--panel);backdrop-filter:blur(12px);display:inline-flex;align-items:center;justify-content:center;padding:0;flex:none}
+.top .der{display:flex;gap:8px}
+.edit-tag{display:none;font:10px 'DM Mono',monospace;color:#1A0B24;background:var(--azul);border-radius:999px;padding:2px 8px;margin-top:6px;width:max-content}
+body.editar .edit-tag{display:block}
+</style>
+<header class="top">
+  <div class="marca"><b>Nuestro mapa de los <i class="g">instantes perfectos</i></b><div class="coord" id="coord">—</div><div class="edit-tag">Modo edición</div></div>
+  <div class="der">
+    <button class="ico" id="bPlaylist" aria-label="Nuestra playlist"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFF1E8" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 6h10M4 11h10M4 16h6"/><circle cx="17" cy="17" r="2.5"/><path d="M19.5 17V6l2 1"/></svg></button>
+    <button class="ico" id="bArchivo" aria-label="Índice de recuerdos"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFF1E8" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button>
+  </div>
+</header>
+
+<style>
+.abajo{position:fixed;z-index:800;left:0;right:0;bottom:0;padding:10px 0 max(12px,env(safe-area-inset-bottom));background:linear-gradient(rgba(13,10,31,0),rgba(13,10,31,.88) 32%);display:flex;flex-direction:column;gap:10px}
+.tl{display:flex;gap:6px;overflow-x:auto;padding:4px 12px;scrollbar-width:none;scroll-snap-type:x proximity;align-items:stretch}
+.tl::-webkit-scrollbar{display:none}
+.cap{flex:none;display:flex;align-items:center;gap:6px;padding:0 8px 0 12px;font:italic 16px 'Instrument Serif',serif;color:var(--nar);white-space:nowrap;border:0;border-left:1px solid rgba(255,138,61,.4);background:none;min-height:52px}
+.cap:first-child{border-left:0;padding-left:2px}
+.it{flex:none;scroll-snap-align:center;min-height:52px;max-width:172px;padding:7px 12px;border-radius:12px;border:1px solid var(--linea);background:var(--panel);text-align:left;display:flex;flex-direction:column;gap:1px}
+.it span{font:10px 'DM Mono',monospace;color:var(--gris);white-space:nowrap;display:flex;align-items:center;gap:6px}
+.it span::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--hueso);flex:none}
+.it.sin span::before{background:none;border:1px solid var(--gris);border-radius:2px}
+.it.pend span::before{background:none;border:1px dashed var(--azul)}
+.it.dest span::before{background:var(--grad);box-shadow:0 0 8px var(--mag)}
+.it em{font-style:normal;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--gris2)}
+.it[aria-current=true]{border-color:var(--mag);background:rgba(255,61,139,.22);box-shadow:0 0 18px rgba(255,61,139,.35)}
+.it[aria-current=true] em{color:var(--hueso)}
+.it.nuevo{border-style:dashed;display:none}
+body.editar .it.nuevo{display:flex}
+.acc{display:flex;gap:8px;padding:0 12px;align-items:center}
+.acc .btn{min-height:46px}
+.acc .rec{flex:1}
+.aviso{position:fixed;z-index:900;left:12px;right:12px;top:calc(max(12px,env(safe-area-inset-top)) + 76px);padding:11px 14px;border-radius:12px;background:var(--panel);border:1px solid var(--azul);font-size:14px;display:none;align-items:center;gap:10px}
+.aviso.on{display:flex}
+.aviso button{margin-left:auto;min-height:40px}
+</style>
+<p class="aviso" id="aviso" role="status"><span id="avisoTxt"></span><button class="btn" id="avisoX">Cancelar</button></p>
+<div class="abajo" id="abajo">
+  <nav class="tl" id="tl" aria-label="Línea temporal de la historia"></nav>
+  <div class="acc">
+    <button class="ico" id="ant" aria-label="Recuerdo anterior"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFF1E8" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+    <button class="btn prim rec" id="recorrer"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg><span>Recorrer la historia</span></button>
+    <button class="ico" id="sig" aria-label="Recuerdo siguiente"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFF1E8" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+    <button class="ico" id="bExplorar" aria-label="Explorar Cartagena"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFF1E8" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg></button>
+  </div>
+</div>
+
+<style>
+.hoja{position:fixed;z-index:1000;left:0;right:0;bottom:calc(68px + env(safe-area-inset-bottom));max-height:58vh;overflow:auto;overscroll-behavior:contain;background:var(--hoja);border-top:1px solid var(--linea);border-radius:22px 22px 0 0;padding:16px 18px max(18px,env(safe-area-inset-bottom));box-shadow:0 -20px 60px rgba(0,0,0,.6);transform:translateY(calc(100% + 140px));transition:transform .5s cubic-bezier(.2,.8,.2,1)}
+.hoja.on{transform:none}
+.hoja:not(.on){pointer-events:none}
+.hoja.dest{border-top:1px solid rgba(255,61,139,.6);background:linear-gradient(180deg,#2A0F3A 0%,#1C0E36 160px,var(--hoja) 360px);box-shadow:0 -20px 60px rgba(0,0,0,.6),0 -1px 30px rgba(255,61,139,.25)}
+@media(min-width:760px){.hoja{left:auto;top:72px;right:12px;bottom:12px;width:430px;max-height:none;border-radius:22px;border:1px solid var(--linea);transform:translateX(110%)}.hoja.on{transform:none}body:has(.hoja.on) .abajo{right:454px}}
+@media(max-width:759px){body:has(.hoja.on) .tl{display:none}.hoja{box-shadow:0 -20px 60px rgba(0,0,0,.6),0 30px 0 rgba(13,10,31,1)}}
+.cerrar{position:sticky;float:right;top:0;width:44px;height:44px;border-radius:50%;border:1px solid var(--linea);background:var(--hoja);margin:-4px -6px 0 8px;z-index:2}
+.meta{font:11px 'DM Mono',monospace;color:var(--gris);margin:0}
+.ojo{font:11px 'DM Mono',monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--nar);margin:0 0 6px}
+.hoja h2{margin:2px 0 6px;font:400 34px/1.05 'Instrument Serif',serif;text-wrap:balance}
+.hoja.dest h2{font-size:42px}
+.lugar{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--gris2);margin:0 0 14px;flex-wrap:wrap}
+.chip{font:10px 'DM Mono',monospace;letter-spacing:.08em;text-transform:uppercase;border:1px solid var(--linea);border-radius:999px;padding:3px 8px;color:var(--gris2);white-space:nowrap}
+.chip.p{border-style:dashed;border-color:var(--azul);color:var(--azul)}
+.nar{font:20px/1.45 'Instrument Serif',serif;color:#F3E6EE;margin:0 0 14px}
+.nar p{margin:0 0 .7em}
+.hoja.dest .nar{font-size:22px}
+.cita{margin:0 0 16px;padding:16px 18px;border-radius:14px;background:linear-gradient(120deg,rgba(255,138,61,.18),rgba(255,61,139,.18) 50%,rgba(138,92,255,.18));border:1px solid rgba(255,61,139,.35)}
+.cita q{font:italic 24px/1.25 'Instrument Serif',serif;quotes:"«" "»"}
+.cita small{display:block;margin-top:6px;font:10.5px 'DM Mono',monospace;color:var(--gris);text-transform:uppercase;letter-spacing:.1em}
+.hilo{margin:0 0 16px;padding:12px 14px;border-left:2px solid var(--azul);background:rgba(61,183,255,.07);border-radius:0 12px 12px 0;display:flex;flex-direction:column;gap:6px}
+.hilo div{font-size:13.5px;color:var(--gris2);display:flex;gap:8px}
+.hilo div::before{content:"—";color:var(--azul)}
+.hilo button{background:none;border:0;padding:0;color:var(--hueso);text-decoration:underline;text-underline-offset:3px;font-size:13.5px;text-align:left}
+.fotos{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -18px 10px;padding:0 18px}
+.fotos>*{flex:none;width:100%;scroll-snap-align:center;border-radius:12px}
+.fotos img{display:block;height:auto;max-height:62vh;object-fit:contain;background:#0B0716;border:1px solid var(--linea)}
+.pie{margin:-2px 0 14px;font:italic 17px/1.35 'Instrument Serif',serif;color:var(--gris2)}
+.hoja.neon .pie{color:#AEB6E8}
+.fotos>.vacia{aspect-ratio:auto;height:110px}
+.vacia{background:var(--campo);border:1px dashed rgba(255,241,232,.2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--gris);font-size:13px;text-align:center;padding:12px}
+.fila{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 14px}
+.fila .btn{flex:1;min-height:44px;font-size:13px;white-space:nowrap}
+.file{position:relative;overflow:hidden}
+.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.son{border-radius:14px;border:1px solid rgba(255,61,139,.3);background:rgba(255,61,139,.08);padding:12px;margin:0 0 14px;display:flex;flex-direction:column;gap:8px}
+.son .h{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--gris2)}
+.son .h a{margin-left:auto;color:var(--hueso);font-size:12px;white-space:nowrap}
+.son input{background:var(--campo);border:1px solid var(--linea);border-radius:10px;padding:10px 12px;font-size:16px;width:100%}
+.son iframe{border:0;border-radius:12px;width:100%;height:80px}
+.intimo{border:1px dashed rgba(255,61,139,.5);border-radius:12px;padding:14px;margin:0 0 14px;color:var(--gris2);font-size:14px;display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.gate{margin:4px 0 16px;padding:18px;border-radius:16px;border:1px solid rgba(255,61,139,.35);background:linear-gradient(120deg,rgba(255,138,61,.12),rgba(255,61,139,.12) 50%,rgba(138,92,255,.12));display:flex;flex-direction:column;gap:12px;transition:opacity .45s,transform .45s}
+.gate.ok{opacity:0;transform:scale(.98)}
+.gate p{margin:0;font:italic 23px/1.2 'Instrument Serif',serif}
+.gate form{display:flex;gap:8px}
+.gate input{width:130px;min-height:50px;text-align:center;letter-spacing:.45em;font:20px 'DM Mono',monospace;background:var(--campo);border:1px solid var(--linea);border-radius:12px;padding:8px 10px}
+.gate .btn{flex:1;min-height:50px}
+.gate .err{font-size:13px;color:var(--nar);min-height:18px}
+.gate.mal input{animation:temb .35s;border-color:var(--nar)}
+@keyframes temb{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+.revelar .cuerpo>*{animation:sube .9s cubic-bezier(.2,.7,.2,1) both}
+.carta{margin:0 0 16px;padding:16px 18px;border-radius:14px;border:1px solid rgba(255,138,61,.35);background:rgba(255,138,61,.08);font-size:16.5px;line-height:1.55;color:var(--gris2)}
+.carta small{display:block;font:10.5px 'DM Mono',monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--nar);margin-bottom:8px}
+.carta p{margin:0 0 .8em}.carta p:last-child{margin:0}
+/* Solo para ti: neón en noche oscura */
+.hoja.neon{--hueso:#F4F2FF;background:#090B1A;border-top:1px solid #174BFF;box-shadow:0 -1px 0 #174BFF,0 -16px 50px rgba(23,75,255,.38),0 -4px 70px rgba(255,46,147,.18)}
+.hoja.neon .ojo{color:#00F5E9;text-shadow:0 0 10px rgba(0,245,233,.6)}
+.hoja.neon h2{color:#FFE9F4;text-shadow:0 0 6px rgba(255,46,147,.85),0 0 22px rgba(255,46,147,.55),0 0 44px rgba(23,75,255,.35)}
+.hoja.neon .meta,.hoja.neon .lugar{color:#AEB6E8}
+.hoja.neon .gate{background:rgba(9,11,26,.6);border:1px solid #174BFF;box-shadow:0 0 0 1px rgba(23,75,255,.25),0 0 26px rgba(23,75,255,.35),inset 0 0 24px rgba(23,75,255,.12)}
+.hoja.neon .gate p{color:#FFE9F4;text-shadow:0 0 12px rgba(255,46,147,.55)}
+.hoja.neon .gate input{background:#0D1130;border-color:rgba(0,245,233,.45);color:#00F5E9;text-shadow:0 0 8px rgba(0,245,233,.7)}
+.hoja.neon .gate input:focus{outline:none;box-shadow:0 0 0 2px #00F5E9,0 0 18px rgba(0,245,233,.45)}
+.hoja.neon .btn.prim{background:linear-gradient(100deg,#174BFF,#FF2E93);color:#fff;box-shadow:0 0 18px rgba(255,46,147,.55),0 0 34px rgba(23,75,255,.35)}
+.hoja.neon .gate .err{color:#00F5E9}
+.hoja.neon .nar{color:#E6E8FF}
+.hoja.neon .cita{background:rgba(255,46,147,.07);border:1px solid #FF2E93;box-shadow:0 0 18px rgba(255,46,147,.35),inset 0 0 18px rgba(255,46,147,.1)}
+.hoja.neon .cita q{color:#FFE9F4;text-shadow:0 0 10px rgba(255,46,147,.7)}
+.hoja.neon .carta{background:rgba(23,75,255,.08);border:1px solid #174BFF;color:#E6E8FF;box-shadow:0 0 22px rgba(23,75,255,.35),inset 0 0 22px rgba(23,75,255,.1)}
+.hoja.neon .carta small{color:#00F5E9;text-shadow:0 0 8px rgba(0,245,233,.7)}
+.hoja.neon .hilo{border-left-color:#00F5E9;background:rgba(0,245,233,.05)}
+.hoja.neon .hilo div::before{color:#00F5E9}
+.hoja.neon .son{border-color:rgba(255,46,147,.45);background:rgba(255,46,147,.06)}
+.hoja.neon .cerrar{background:#090B1A;border-color:rgba(23,75,255,.5)}
+.hoja.neon .nav{border-top-color:rgba(23,75,255,.3)}
+body.neonmodo .tinte{background:linear-gradient(0deg,rgba(255,46,147,.22) 0%,rgba(23,75,255,.16) 45%,rgba(9,11,26,.35) 100%)}
+body.neonmodo .acc .btn.prim{background:linear-gradient(100deg,#174BFF,#FF2E93);color:#fff;box-shadow:0 0 18px rgba(255,46,147,.5),0 0 30px rgba(23,75,255,.3)}
+body.neonmodo .m.act i{background:#FF2E93;box-shadow:0 0 0 3px #174BFF,0 0 26px rgba(255,46,147,.95),0 0 40px rgba(0,245,233,.4)}
+.ed{display:none}
+body.editar .ed{display:flex}
+.nav{display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--linea);padding-top:10px}
+.nav button{background:none;border:0;min-height:44px;color:var(--gris2);font-size:13px;max-width:48%;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nav button:last-child{text-align:right;color:var(--hueso)}
+.campo{display:flex;flex-direction:column;gap:5px;margin-bottom:12px}
+.campo label{font-size:12px;color:var(--gris2)}
+.campo input,.campo textarea{background:var(--campo);border:1px solid var(--linea);border-radius:10px;padding:11px 12px;font-size:16px}
+.campo textarea{min-height:84px;resize:vertical}
+.lista{list-style:none;margin:0 0 14px;padding:0;display:flex;flex-direction:column;gap:6px}
+.lista button{width:100%;text-align:left;background:var(--campo);border:1px solid var(--linea);border-radius:12px;padding:9px 12px;min-height:50px;display:flex;justify-content:space-between;gap:10px;align-items:center}
+.lista b{font:400 17px 'Instrument Serif',serif}
+.lista span{font:10.5px 'DM Mono',monospace;color:var(--gris);white-space:nowrap}
+.sect{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 16px}
+.sect button{min-height:40px;padding:0 12px;border-radius:999px;border:1px solid var(--linea);background:var(--campo);font-size:13px;color:var(--gris2)}
+.est{display:flex;gap:6px;margin:0 0 16px}
+.est button{flex:1;min-height:42px;border-radius:999px;border:1px solid var(--linea);background:none;font-size:13px}
+.est button[aria-pressed=true]{background:var(--grad);color:#1A0B24;border:0;font-weight:600}
+textarea.json{width:100%;min-height:110px;font:12px 'DM Mono',monospace;background:var(--campo);border:1px solid var(--linea);border-radius:10px;padding:10px;color:var(--gris2)}
+.hoja h3{font:400 23px 'Instrument Serif',serif;margin:18px 0 8px}
+.spot{border:0;border-radius:12px;width:100%;height:380px}
+.portada{display:block;margin:0 0 4px;border-radius:16px;overflow:hidden;box-shadow:0 0 30px rgba(255,61,139,.35)}
+.portada img{display:block;width:100%;height:auto}
+.fila a.btn{flex:1}
+</style>
+<section class="hoja" id="hoja" aria-live="polite"></section>
+
+<style>
+.m{position:relative;width:44px;height:44px;display:flex;align-items:center;justify-content:center}
+.m i{width:13px;height:13px;border-radius:50%;background:var(--hueso);box-shadow:0 0 0 3px rgba(255,61,139,.35),0 0 14px rgba(255,61,139,.8);transition:transform .3s}
+.m.d i{width:20px;height:20px;background:var(--grad);box-shadow:0 0 0 2px rgba(255,241,232,.9),0 0 22px rgba(255,61,139,.95)}
+.m.d::before{content:"";position:absolute;width:20px;height:20px;border-radius:50%;border:1.5px solid var(--mag);animation:halo 3s ease-out infinite}
+.m.act i{transform:scale(1.5);box-shadow:0 0 0 3px var(--azul),0 0 26px rgba(61,183,255,.9)}
+.m b{position:absolute;left:28px;top:5px;font:600 10px 'DM Mono',monospace;background:var(--hueso);color:#1A0B24;border-radius:999px;padding:1px 6px}
+.m.u i{border-radius:4px}
+@keyframes halo{from{transform:scale(.7);opacity:.8}to{transform:scale(2.4);opacity:0}}
+</style>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const PLAYLIST='https://open.spotify.com/playlist/6Sb6xQBUqEo5hl2jtpiv1v';
+const PLAYLIST_EMBED='https://open.spotify.com/embed/playlist/6Sb6xQBUqEo5hl2jtpiv1v?theme=0';
+
+/* LUGARES — coordenadas ubicadas por el autor (prec:'tuya') o de fuente pública (src). */
+const P={
+ bienvenida:{n:'Bienvenida de intercambio',c:[10.369579,-75.46456],prec:'tuya'},
+ cavalier:{n:'Casa Cavalier, Manga',c:[10.413083,-75.536366],prec:'tuya'},
+ tierrabomba:{n:'Isla Tierra Bomba',c:[10.36779,-75.560008],prec:'tuya'},
+ singapur:{n:'Singapur',c:[10.419054,-75.54642],prec:'tuya'},
+ instagram:{n:'Instagram',tipo:'digital'},
+ whatsapp:{n:'WhatsApp',tipo:'digital'},
+ malibu:{n:'Conjunto Malibú, Parque Heredia',c:[10.386806,-75.461764],prec:'tuya'},
+ aviario:{n:'El aviario',tipo:'sinlugar',chip:'Fue por mensaje'},
+ cumple:{n:'Tu cumpleaños',tipo:'sinlugar',chip:'Lugar no indicado'},
+ santamarta:{n:'Santa Marta',tipo:'fuera'},
+ utb:{n:'UTB · Campus Tecnológico, Ternera',c:[10.3703,-75.4653],prec:'exacta',src:'Wikidata Q7894317'},
+ trinidad:{n:'La Trinidad, Getsemaní',c:[10.419792,-75.54469],prec:'tuya'},
+ castillogrande:{n:'Playa de Castillogrande',c:[10.3946028,-75.5542482],prec:'tuya'},
+ coralgables:{n:'Parque Coral Gables, Bocagrande',c:[10.400218,-75.553609],prec:'tuya'},
+ casa:{n:'Mi casa',c:[10.441088,-75.51703],prec:'tuya'},
+ regreso:{n:'Cartagena',tipo:'sinlugar',chip:'No pudimos vernos'},
+ loscedros:{n:'Conjunto Los Cedros, Manga',c:[10.415434,-75.534357],prec:'tuya'},
+ indiana:{n:'Indiana',c:[10.400634,-75.467633],prec:'tuya'},
+ aeropuerto:{n:'Aeropuerto Rafael Núñez',c:[10.446473,-75.516379],prec:'tuya'},
+ distancia:{n:'Cartagena — México',tipo:'digital'}
+};
+const CANC={"h01":"https://open.spotify.com/track/4kLLWz7srcuLKA7Et40PQR","h02":"https://open.spotify.com/track/40riOy7x9W7GXjyGp4pjAv","h03":"https://open.spotify.com/track/3QwBODjSEzelZyVjxPOHdq","h04":"https://open.spotify.com/track/4EJHKSnHENfjOxXWryyNtL","h05":"https://open.spotify.com/track/63Prex3xLlSgwHk3jN7Ezt","h06":"https://open.spotify.com/track/5Uoni5ULnC7Aq69DsRR10G","h07":"https://open.spotify.com/track/6eLQXa6uk2EW8drsiKbABZ","h08":"https://open.spotify.com/track/2X485T9Z5Ly0xyaghN73ed","h09":"https://open.spotify.com/track/3KJ3opyV29269SXkPrc19l","h10":"https://open.spotify.com/track/76NtMPMpA6fuUH4euMYZoD","h11":"https://open.spotify.com/track/57Ba26w9eoXx8BBUNgRNLV","h12":"https://open.spotify.com/track/1Tja3miBbbENpqIOAqGWXa","h13":"https://open.spotify.com/track/5xSt1wxZobFcLzHrFakv6z","h14":"https://open.spotify.com/track/6aZxHhIMCpZAFcPx4b6YVn","h15":"https://open.spotify.com/track/2eF9THQfPwVQAeHAIaLqsV","h16":"https://open.spotify.com/track/1LFXWfARjkBkc9Abofmgp8","h17":"https://open.spotify.com/track/7JIjUx3GsL0upxmNJacmtz","h18":"https://open.spotify.com/track/0E0DRHf5PfMeor0ZCwB3oT","h19":"https://open.spotify.com/track/6QJCZyJv1fhkCyZA3lRoAD","h20":"https://open.spotify.com/track/7L57QWkL241rNkreZzPvKh","h21":"https://open.spotify.com/track/2wD1QOWKjI5sdyEHH7D7RS","h22":"https://open.spotify.com/track/1uFAI2C6r3YBQmXCAPGzZv","h23":"https://open.spotify.com/track/4kMA4DdOlkzJGUhx8tMcAv","h24":"https://open.spotify.com/track/6d3q0F9VNtdxQUTVlRcet6","h25":"https://open.spotify.com/track/59hfezbTqi7I68O4OyLfcR","h26":"https://open.spotify.com/track/11AnIo9kTnjhtD06y5Zd5O"};
+
+/* FOTOS — archivos en la carpeta fotos/ junto a esta página. */
+const FOTOS={"h01":[{"s":"fotos/h01-1.jpg","w":1090,"h":731}],"h02":[{"s":"fotos/h02-1.jpg","w":1400,"h":1050}],"h03":[{"s":"fotos/h03-1.jpg","w":1040,"h":585}],"h04":[{"s":"fotos/h04-1.jpg","w":800,"h":1400}],"h05":[{"s":"fotos/h05-1.jpg","w":1220,"h":1352}],"h07":[{"s":"fotos/h07-1.jpg","w":1130,"h":2000}],"h08":[{"s":"fotos/h08-1.jpg","w":1050,"h":1400}],"h09":[{"s":"fotos/h09-1.jpg","w":474,"h":336}],"h10":[{"s":"fotos/h10-1.jpg","w":1084,"h":1400}],"h11":[{"s":"fotos/h11-1.jpg","w":1050,"h":1400}],"h17":[{"s":"fotos/h17-1.jpg","w":1031,"h":1400}],"h18":[{"s":"fotos/h18-1.jpg","w":1050,"h":1400}],"h23":[{"s":"fotos/h23-1.jpg","w":1050,"h":1400}],"h25":[{"s":"fotos/h25-1.jpg","w":1050,"h":1400}]};
+const PIES={h04:'Y sí, esa de fondo eres tú bailando con otro. No digo nada. OK.'};
+/* CAPÍTULOS — agrupados como los contó el autor. Cada uno abre con una escena. */
+const CAPS=[
+ {r:'I',t:'Nos veíamos, pero no hablábamos',f:'Julio y agosto',x:'Bueno, al principio era así: coincidíamos en todos lados y no nos hablábamos. Ni una palabra.'},
+ {r:'II',t:'Empezamos a hablar',f:'Septiembre y octubre',x:'Aquí ya empezamos a hablar. Poco, la verdad, pero ya hablábamos.'},
+ {r:'III',t:'Las cosas empezaron a cambiar',f:'Noviembre',x:'Y en noviembre las cosas empezaron a cambiar.'},
+ {r:'IV',t:'Los últimos días en Cartagena',f:'Diciembre',x:'Los últimos días antes de que te fueras.'},
+ {r:'V',t:'La distancia',f:'Desde el 4 de diciembre',x:'Pensé que era el final.'}
+];
+
+/* HISTORIA — contada a ale, con las palabras del autor. */
+const H=[
+ {id:'h01',f:'2026-07-28',ft:'28 de julio',cap:0,p:'bienvenida',t:'La bienvenida',n:['Bueno, todo empieza el 28 de julio, en la bienvenida a los estudiantes de intercambio. Ahí te vi por primera vez.','O sea, no hablamos ni nada. Nos conocimos así, de vista.']},
+ {id:'h02',f:'2026-07-28',ft:'28 de julio',cap:0,p:'cavalier',t:'El asado en Casa Cavalier',n:['Ese mismo día hubo un asado en Casa Cavalier, en Manga, y los dos fuimos. No cruzamos palabra.']},
+ {id:'h03',f:'2026-08-07',ft:'7 de agosto',cap:0,p:'tierrabomba',t:'Tierra Bomba',n:['El 7 de agosto fuimos a Isla Tierra Bomba. Y nada, tampoco hablamos.']},
+ {id:'h04',f:'2026-08-08',ft:'8 de agosto',cap:0,p:'singapur',t:'Singapur',n:['Al otro día, el 8, hubo fiesta en Singapur. Seguíamos sin hablarnos.']},
+ {id:'h05',f:'2026-08-29',ft:'29 de agosto',cap:0,p:'singapur',t:'El letrero',d:1,n:['El 29 de agosto volvimos a coincidir en Singapur. Esta vez sí hubo miradas, pero igual no hablamos.','Lo curioso es que ese día había un letrero que decía:'],q:'Ojalá nos crucemos otra vez en Singapur.',qd:'El letrero'},
+ {id:'h06',f:'2026-08-30',ft:'30 de agosto',cap:0,p:'instagram',t:'El video',n:['Y al día siguiente, el 30, me llegó tu primer mensaje por Instagram. Era para preguntarme si tenía un video.']},
+ {id:'h07',f:'2026-09-12',ft:'12 de septiembre',cap:1,p:'malibu',t:'La fiesta mexicana',n:['El 12 de septiembre fue la fiesta mexicana. Tú me invitaste.','Hablamos un poco, la verdad no mucho. Y bueno, esa noche rompiste una lámpara del salón social del conjunto. JSJSJSJSJJWJSJSJSJAJSJSJJAJA']},
+ {id:'h08',f:'2026-10-04',ft:'4 de octubre',cap:1,p:'aviario',t:'Lo del aviario',n:['El 4 de octubre yo había publicado unas fotos del aviario y me escribiste. Me reclamaste por no decirte que la entrada era gratis.','Todavía me acuerdo de lo del «mejor buddy» que no te avisó.']},
+ {id:'h09',f:'2026-10-10',ft:'10 de octubre',cap:1,p:'cumple',t:'Tu cumpleaños',n:['El 10 de octubre fue tu cumpleaños. No me invitaste a la celebración. OK.']},
+ {id:'h10',f:'2026-10-20',ft:'Octubre',sinDia:1,cap:1,p:'santamarta',t:'Santa Marta',n:['En octubre te fuiste a Santa Marta y yo te respondí una historia. El día exacto no lo sé, pero estabas muy hermosa.']},
+ {id:'h11',f:'2026-11-21',ft:'21 de noviembre',cap:2,p:'singapur',t:'El cumpleaños de Mateo',n:['El 21 de noviembre nos volvimos a encontrar en Singapur. Tú habías estado primero en El Pasquín con tus amigos de intercambio y después llegaste. Yo estaba con mis amigos porque era el cumpleaños de Mateo.','Durante la noche bailé con Alo y, bueno, tú me estuviste mirando. Yo quería invitarte a bailar, pero no me atreví.','Lo curioso es que antes de irte me escribiste que querías bailar conmigo, y yo ni siquiera vi el mensaje. Después hablamos por Instagram.']},
+ {id:'h12',f:'2026-11-22',ft:'22 de noviembre',cap:2,p:'instagram',t:'¿Tienes novia?',n:['El 22 seguimos hablando y todo iba bien, hasta que me preguntaste si tenía novia. Te dije que sí. Y tú me respondiste:'],q:'MALDITOS HOMBRES',qd:'Tú',n2:['Después de eso dejaste de responder... Me dolió.']},
+ {id:'h13',f:'2026-11-25',ft:'25 de noviembre',cap:2,p:'utb',t:'Me hice el tonto',n:['El 25 te vi en la universidad y me hice el tonto. Así, tal cual, tenía miedo de q me insultaras.']},
+ {id:'h14',f:'2026-11-26',ft:'26 de noviembre',cap:2,p:'whatsapp',t:'El peor hombre del mundo',n:['El 26 conseguí tu WhatsApp y te escribí:'],q:'Ola le dice el peor hombre del mundo',qd:'Mi mensaje',n2:['Hablamos y quedamos de vernos.']},
+ {id:'h15',f:'2026-11-27',ft:'27 de noviembre',cap:2,p:'utb',t:'La biblioteca',d:1,n:['El 27 quedamos de vernos en la UTB. El problema es que los dos estábamos ocupados y casi no coincidimos.','Pero al final sí, y terminamos hablando varias horas en la biblioteca, me encantó.']},
+ {id:'h16',f:'2026-11-27',ft:'27 de noviembre',cap:2,p:'trinidad',t:'La Trinidad y Callejón Ancho',n:['Esa noche nos vimos en La Trinidad. La verdad, yo me auto-invité a esa salida de cócteles.','De ahí fuimos al Callejón Ancho, y después a Singapur.','Te veías hermosa, yo solo veía como brillabas.']},
+ {id:'h17',f:'2026-11-27',ft:'27 de noviembre',cap:2,p:'singapur',t:'Singapur',d:1,n:['Y en Singapur bailamos, fuimos cómplices y nos besamos.','Había otras circunstancias en ese momento, así que no hubo final feliz. Pero me encantó bailar contigo, me encantó besarte, disfruté cada segundo de esa noche contigo.']},
+ {id:'h18',f:'2026-11-29',ft:'29 de noviembre',cap:2,p:'castillogrande',t:'El atardecer',d:1,n:['El 29 fuimos a la playa de Castillogrande a ver el atardecer. Ahí me pediste que te prometiera que no iba a pasar más allá de la compañía.','Te advertí q no llevaras el teléfono pero bueno, a uno nunca le hacen caso jajajjaaja, pero fué perfecto todo, el atardecer, el mar y tú, tres de las cosas q más me encantan.']},
+ {id:'h19',f:'2026-11-29',ft:'29 de noviembre',cap:2,p:'coralgables',t:'Coral Gables',d:1,n:['Después caminamos hasta el parque Coral Gables y tuvimos una conversación que, la verdad, recuerdo como una de las mejores de mi vida.','Me sentí tan seguro, tan bien, las horas se fueron volando, siempre me pasó contigo pues, pero fué perfecto, uno de mis instantes favoritos.','Pdt. Q bien te queda el negro.']},
+ {id:'h20',f:'2026-11-29',ft:'29 de noviembre',cap:2,p:'casa',t:'El Didi',n:['Luego pedimos un Didi: me dejaste en mi casa y después el Didi te llevó a tu depa.','Iba muy callado porque estaba nostálgico, para mí era la última vez que te veía y estaba pensando muchas cosas.','Nos despedimos con un beso, y después te di otro. Esa fue la última vez que nos vimos antes de que te fueras a San Andrés.']},
+ {id:'h21',f:'2026-12-02',ft:'2 de diciembre',cap:3,p:'regreso',t:'Volviste',n:['El 2 de diciembre volviste a Cartagena, pero no pudimos vernos porque tenías una despedida con tus compañeras de apartamento.','Q imprudentes q son.']},
+ {id:'h22',f:'2026-12-03',ft:'3 de diciembre',cap:3,p:'malibu',t:'Malibú',n:['El 3 era el cumpleaños sorpresa de mi mejor amigo. Su novia me pidió que apagara la ubicación, y yo te invité.']},
+ {id:'h23',f:'2026-12-03',ft:'3 de diciembre',cap:3,p:'loscedros',t:'Fiesta de Mati',n:['De ahí fuimos a Los Cedros, en Manga. La fiesta estaba medio aburrida, la verdad, porque era casi toda con los compañeros de medicina de mi amigo.']},
+ {id:'h24',f:'2026-12-03',ft:'3 de diciembre',cap:3,p:'indiana',t:'Solo para ti',d:1,privado:1,n:['Un día antes te había mostrado el motel Indiana y te había preguntado si podrías ir sin que pasara nada.','Durante la fiesta me preguntaste si me atrevía, y yo te respondí:'],q:'Llego hasta donde tú llegues.',qd:'Yo',n2:['Y total, terminamos yendo. La idea era vivir el momento, sin tener que hacer nada más necesariamente, pero al final pasó.','Fue una experiencia muy especial para mí. Después nos bañamos juntos y te llevé a tu casa.'],carta:['Bueno, si llegaste hasta aquí, supongo que sabes que este recuerdo es especial para mí. No sé muy bien cómo explicarlo, pero la verdad es que me alegra mucho que haya pasado.','Tú sabes lo que significó ese momento para mí, bueno, creo que para ambos fué igual, no había que decir mucho, las miradas nos delataban, tengo la imagen de cada parte de tu cuerpo, me encanta, me encantas.','Siento que nunca había conectado con nadie así como conecté contigo, tanto emocional como sexualmente y quiero q se repitaaaa, todos los días se me vienen los flashbacks.','Lo recuerdo con muchísimo cariño y quería que también tuviera su pequeño espacio aquí.']},
+ {id:'h25',f:'2026-12-04',ft:'4 de diciembre',cap:3,p:'aeropuerto',t:'El aeropuerto',d:1,n:['El 4 de diciembre te fuiste a México. Fui al aeropuerto a despedirme.','Fue la última vez que nos vimos, y me acuerdo del mensaje que me mandaste desde el avión. En ese momento sentí que todo había terminado.']},
+ {id:'h26',f:'2026-12-04',ft:'Desde el 4 de diciembre',cap:4,p:'distancia',t:'Seguimos aquí',d:1,fin:1,n:['Pensé que era el final. Pero seguimos aquí.','Seguimos hablando todos los días. La distancia existe, pero la historia no se quedó en Cartagena.']}
+];
+/* Hilos escritos a mano (solo hechos); los demás se calculan. */
+const HILOS={h11:['Ese baile pasó seis días después, el 27 de noviembre.'],h17:['El baile que había quedado pendiente el 21 de noviembre.'],h22:['82 días después de la fiesta mexicana.']};
+
+/* ---------- almacenamiento local (solo modo edición) ---------- */
+const ls={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let AJ=ls.get('adld.ajustes.v1',{lugares:{},canciones:{}}); AJ.lugares=AJ.lugares||{}; AJ.canciones=AJ.canciones||{};
+let PROPIOS=ls.get('adld.recuerdos.v1',[]); if(!Array.isArray(PROPIOS))PROPIOS=[];
+const guardarAJ=()=>ls.set('adld.ajustes.v1',AJ), guardarPropios=()=>ls.set('adld.recuerdos.v1',PROPIOS);
+let db=null; try{const r=indexedDB.open('adld',1);r.onupgradeneeded=()=>r.result.createObjectStore('fotos');r.onsuccess=()=>{db=r.result;if(actual)abrirRec(actual,false)}}catch(e){}
+const idb=(modo,fn)=>new Promise(res=>{if(!db)return res(null);try{const tx=db.transaction('fotos',modo);const q=fn(tx.objectStore('fotos'));q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)}catch(e){res(null)}});
+const fotosDe=id=>idb('readonly',s=>s.get(id)).then(v=>v||[]);
+const ponerFotos=(id,arr)=>idb('readwrite',s=>s.put(arr,id));
+const reducir=f=>new Promise(res=>{const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{const k=Math.min(1,1600/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',.85))};im.onerror=()=>res(null);im.src=u});
+const editar=()=>document.body.classList.contains('editar');
+const modoEdicion=()=>{document.body.classList.toggle('editar',location.hash==='#editar');if(actual)abrirRec(actual,false)};
+window.addEventListener('hashchange',modoEdicion);
+
+/* ---------- modelo ---------- */
+const lugar=pid=>{const b=P[pid]||{};const o=AJ.lugares[pid];return o&&editar()?{...b,c:[o.lat,o.lng],prec:'tuya',tipo:undefined}:b};
+const MES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const fechaTxt=f=>{const [y,m,d]=f.split('-').map(Number);return `${d} de ${MES[m-1]}${y!==2026?' de '+y:''}`};
+const capDe=f=>!f||f>'2026-12-04'?4:f<'2026-09-01'?0:f<'2026-11-01'?1:f<'2026-12-01'?2:3;
+const todos=()=>{
+ const propios=editar()?PROPIOS.map(r=>({id:r.id,f:r.fecha||'2026-12-10',ft:r.fecha?fechaTxt(r.fecha):'Fecha por indicar',cap:capDe(r.fecha),t:r.titulo||'Sin título',n:[r.nota||''],propio:1,c:[r.lat,r.lng],lugarTxt:r.lugar||''})):[];
+ return H.concat(propios).sort((a,b)=>a.f.localeCompare(b.f)||(a.propio?1:0)-(b.propio?1:0)||a.id.localeCompare(b.id));
+};
+const coordsDe=r=>r.propio?r.c:(lugar(r.p).c||null);
+const esc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=s=>document.querySelector(s);
+const dia=f=>{const [y,m,d]=f.split('-').map(Number);return Math.round((Date.UTC(y,m-1,d)-Date.UTC(2026,6,28))/864e5)+1};
+const entre=(a,b)=>{const [y1,m1,d1]=a.split('-').map(Number),[y2,m2,d2]=b.split('-').map(Number);return Math.round((Date.UTC(y2,m2-1,d2)-Date.UTC(y1,m1-1,d1))/864e5)};
+const km=(a,b)=>{const R=6371,t=x=>x*Math.PI/180,dl=t(b[0]-a[0]),dg=t(b[1]-a[1]),h=Math.sin(dl/2)**2+Math.cos(t(a[0]))*Math.cos(t(b[0]))*Math.sin(dg/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
+const dist=k=>k<1?`${Math.round(k*1000/10)*10} metros`:`${k.toFixed(1).replace('.',',')} km`;
+const hoyISO=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+
+/* ---------- mapa ---------- */
+const LIMITES=L.latLngBounds([10.10,-75.72],[10.60,-75.34]);
+const INICIAL=L.latLngBounds([10.360,-75.565],[10.450,-75.455]);
+const map=L.map('map',{zoomControl:false,minZoom:11,maxZoom:19,maxBounds:LIMITES,maxBoundsViscosity:.7});
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,referrerPolicy:'strict-origin-when-cross-origin',attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);
+L.control.zoom({position:'bottomright'}).addTo(map);
+L.control.scale({position:'bottomleft',imperial:false}).addTo(map);
+const ancho=()=>innerWidth>=760;
+const opcCiudad=()=>ancho()?{paddingTopLeft:[0,70],paddingBottomRight:[454,140]}:{paddingTopLeft:[0,70],paddingBottomRight:[0,Math.round(innerHeight*.58)]};
+const verCiudad=()=>map.flyToBounds(INICIAL,{...opcCiudad(),duration:1.2});
+const volarA=(c,z)=>{const dx=ancho()?227:0,dy=ancho()?0:Math.round(innerHeight*.3);const pt=map.project(c,z).add([dx,dy]);map.flyTo(map.unproject(pt,z),z,{duration:1.5})};
+map.fitBounds(INICIAL,{paddingTopLeft:[0,70],paddingBottomRight:[0,140]});
+const coord=()=>{const c=map.getCenter();$('#coord').textContent=`${c.lat.toFixed(4)}° N · ${Math.abs(c.lng).toFixed(4)}° O`};
+map.on('move',coord);coord();
+
+const capaRuta=L.layerGroup().addTo(map), capaM=L.layerGroup().addTo(map);
+let marcadores={};
+const pintarMapa=()=>{
+ capaRuta.clearLayers();capaM.clearLayers();marcadores={};
+ const lista=todos(), puntos=[], grupos={};
+ lista.forEach(r=>{const c=coordsDe(r);if(!c)return;puntos.push(c);const k=r.propio?r.id:r.p;(grupos[k]=grupos[k]||{c,recs:[],propio:r.propio}).recs.push(r)});
+ if(puntos.length>1){L.polyline(puntos,{color:'#FF3D8B',weight:7,opacity:.16,interactive:false}).addTo(capaRuta);L.polyline(puntos,{color:'#FF8A3D',weight:1.6,opacity:.85,dashArray:'1 7',lineCap:'round',interactive:false}).addTo(capaRuta)}
+ Object.entries(grupos).forEach(([k,g])=>{
+  const dest=g.recs.some(r=>r.d), info=g.propio?{}:lugar(k);
+  const m=L.marker(g.c,{title:(g.recs.some(r=>r.privado)?'Recuerdo privado':(info.n||g.recs[0].t)),icon:L.divIcon({className:'',iconSize:[44,44],iconAnchor:[22,22],html:`<div class="m ${dest?'d':''} ${g.propio?'u':''}"><i></i>${g.recs.length>1?`<b>${g.recs.length}</b>`:''}</div>`})})
+   .on('click',()=>{if(colocando)return;const pref=g.recs.find(r=>r.id===actual)||g.recs[0];parar();abrirRec(pref.id)}).addTo(capaM);
+  g.recs.forEach(r=>marcadores[r.id]=m);
+ });
+ marcar();
+};
+const marcar=()=>{document.querySelectorAll('.m.act').forEach(e=>e.classList.remove('act'));marcadores[actual]?.getElement()?.querySelector('.m')?.classList.add('act')};
+
+/* ---------- línea temporal ---------- */
+let actual=null;
+const pintarTL=()=>{
+ const lista=todos();let cap=-1,h='';
+ lista.forEach(r=>{if(r.cap!==cap){cap=r.cap;h+=`<button class="cap" data-cap="${cap}">${CAPS[cap].r} · ${esc(CAPS[cap].t)}</button>`}
+  const info=r.propio?{}:lugar(r.p),sin=!r.propio&&!info.c;
+  h+=`<button class="it ${r.d?'dest':''} ${sin?'sin':''}" data-id="${esc(r.id)}" aria-current="${r.id===actual}"><span>${esc(r.ft)}</span><em>${esc(r.t)}</em></button>`});
+ h+=`<button class="it nuevo" data-a="nuevo"><span>Lo que sigue</span><em>Añadir un recuerdo</em></button>`;
+ $('#tl').innerHTML=h;
+};
+$('#tl').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;parar();if(b.dataset.a==='nuevo')return empezarColocar(null);if(b.dataset.cap)return escena(+b.dataset.cap,false);abrirRec(b.dataset.id)});
+const enfocarTL=()=>{const b=actual&&$(`#tl [data-id="${CSS.escape(actual)}"]`);document.querySelectorAll('#tl .it').forEach(x=>x.setAttribute('aria-current',x===b));b?.scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'})};
+
+/* ---------- escenas de capítulo y final ---------- */
+const esc$=$('#escena');let escenaTimer=null,despues=null;
+const cerrarEscena=()=>{clearTimeout(escenaTimer);esc$.classList.add('fuera');const f=despues;despues=null;f&&f()};
+const boundsCap=k=>{const pts=todos().filter(r=>r.cap===k).map(coordsDe).filter(Boolean);return pts.length?L.latLngBounds(pts).pad(.35):INICIAL};
+const escena=(k,auto)=>{
+ const c=CAPS[k];hoja.classList.remove('on');
+ map.flyToBounds(boundsCap(k),{padding:[40,40],maxZoom:15,duration:2});
+ esc$.className='escena'+(auto?' auto':'');
+ esc$.innerHTML=`<div class="in"><span class="num g">${c.r}</span><span class="fechas">${esc(c.f)}</span><h2>${esc(c.t)}</h2><p>${esc(c.x)}</p>
+  <div class="bts"><button class="btn prim" data-a="seguir">Continuar</button><span class="barra"><i></i></span></div></div>`;
+ const primero=todos().find(r=>r.cap===k);
+ despues=()=>{if(primero)abrirRec(primero.id)};
+ clearTimeout(escenaTimer);if(auto)escenaTimer=setTimeout(cerrarEscena,7000);
+ esc$.querySelector('[data-a=seguir]').focus();
+};
+const final=()=>{
+ parar();setTimeout(etiqueta,0);hoja.classList.remove('on');actual=null;marcar();enfocarTL();
+ const lista=todos().filter(r=>!r.propio),pts=lista.map(coordsDe).filter(Boolean);
+ let rec=0;for(let i=1;i<pts.length;i++)rec+=km(pts[i-1],pts[i]);
+ const lugares=new Set(lista.filter(r=>coordsDe(r)).map(r=>r.p)).size;
+ const desde=Math.max(0,entre('2026-12-04',hoyISO()));
+ map.flyToBounds(L.latLngBounds(pts).pad(.25),{padding:[30,30],duration:2.2});
+ esc$.className='escena';
+ esc$.innerHTML=`<div class="in"><span class="fechas">para ale</span><h2>Pensé que era el final. <span class="g">Pero seguimos aquí.</span></h2>
+  <div class="cifras"><div><b class="g">130</b><span>días, del 28 de julio al 4 de diciembre</span></div><div><b class="g">${lugares}</b><span>lugares de Cartagena</span></div><div><b class="g">${Math.round(rec)}</b><span>kilómetros entre un recuerdo y el siguiente</span></div><div><b class="g">${desde}</b><span>${desde===1?'día':'días'} desde el aeropuerto</span></div></div>
+  <p>Todavía hay cosas por contar.</p>
+  <div class="bts"><button class="btn prim" data-a="cerrarEsc">Volver al mapa</button><button class="btn sec" data-a="playlist">Nuestra playlist</button></div></div>`;
+ despues=null;
+};
+esc$.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
+ if(a==='seguir'){cerrarEscena();if(timer)reanudar()}
+ if(a==='cerrarEsc')cerrarEscena();
+ if(a==='playlist'){cerrarEscena();abrirPlaylist()}
+});
+
+/* ---------- ficha ---------- */
+const hoja=$('#hoja');
+const cerrarHoja=()=>{hoja.classList.remove('on');setTimeout(etiqueta,0);document.body.classList.remove('neonmodo');actual=null;marcar();enfocarTL()};
+const spotifyEmbed=v=>{const m=String(v||'').match(/open\.spotify\.com\/(?:intl-[a-z]+\/)?(track|album|episode)\/([A-Za-z0-9]+)/);return m?`https://open.spotify.com/embed/${m[1]}/${m[2]}?theme=0`:null};
+const hilosDe=(r,lista)=>{
+ const out=[];if(r.propio)return out;
+ if(!r.sinDia&&r.cap<3)out.push(`Día ${dia(r.f)} de la historia.`);
+ const antes=lista.slice(0,lista.indexOf(r)).filter(x=>!x.propio),c=coordsDe(r);
+ const prevMismo=[...antes].reverse().find(x=>x.p===r.p&&coordsDe(x));
+ if(prevMismo&&c){const n=antes.filter(x=>x.p===r.p).length+1;out.push({txt:`${n===2?'Segunda':n===3?'Tercera':n===4?'Cuarta':n+'.ª'} vez aquí. La anterior: `,id:prevMismo.id,lk:`${prevMismo.ft} · ${prevMismo.t}`})}
+ if(c&&!prevMismo){const cerca=antes.find(x=>x.p!==r.p&&coordsDe(x)&&km(coordsDe(x),c)<.4);if(cerca)out.push({txt:`A ${dist(km(coordsDe(cerca),c))} de `,id:cerca.id,lk:`«${cerca.t}»`})}
+ const prevLoc=[...antes].reverse().find(x=>coordsDe(x));
+ if(c&&prevLoc&&prevLoc.p!==r.p){const k=km(coordsDe(prevLoc),c);if(k>=.4)out.push(`A ${dist(k)} del recuerdo anterior en el mapa.`)}
+ (HILOS[r.id]||[]).forEach(t=>out.push(t));
+ return out;
+};
+const abrirRec=async(id,volar=true)=>{
+ const lista=todos(),i=lista.findIndex(r=>r.id===id);if(i<0)return;const r=lista[i];actual=id;
+ const info=r.propio?{n:r.lugarTxt||'Lugar marcado'}:lugar(r.p),c=coordsDe(r),ed=editar();
+ if(volar){if(c)volarA(c,16);else verCiudad()}
+ marcar();enfocarTL();etiqueta();
+ let estado='';
+ if(info.tipo==='digital')estado='<span class="chip">Fue en un mensaje</span>';
+ else if(info.tipo==='fuera')estado='<span class="chip">Fuera de Cartagena</span>';
+ else if(info.tipo==='sinlugar')estado=`<span class="chip">${esc(info.chip||'Sin lugar en el mapa')}</span>`;
+ else if(!c)estado='<span class="chip p">Ubicación pendiente</span>';
+ const fotos=await fotosDe(r.id);if(actual!==id)return;
+ const todasF=(r.propio?[]:(FOTOS[r.id]||[])).concat(fotos.map(u=>({s:u})));
+ const cancion=(ed&&AJ.canciones[r.id])||CANC[r.id]||'',emb=spotifyEmbed(cancion);
+ const hl=hilosDe(r,lista);
+ const parrafos=a=>(a||[]).map(t=>`<p>${esc(t)}</p>`).join('');
+ const bloqueado=r.privado&&!abierto;
+ const narr=`<div class="nar">${parrafos(r.n)}</div>${r.q?`<figure class="cita"><q>${esc(r.q)}</q><small>${esc(r.qd||'')}</small></figure>`:''}${r.n2?`<div class="nar">${parrafos(r.n2)}</div>`:''}${r.carta?`<div class="carta"><small>Para ti</small>${[].concat(r.carta).map(t=>`<p>${esc(t)}</p>`).join('')}</div>`:''}`;
+ hoja.className='hoja on'+(r.d?' dest':'')+(r.privado?' neon':'')+(r.privado&&reciente?' revelar':'');document.body.classList.toggle('neonmodo',!!r.privado);reciente=false;
+ hoja.innerHTML=`<button class="cerrar" data-a="cerrar" aria-label="Cerrar">✕</button>
+ <p class="ojo">${CAPS[r.cap].r} · ${esc(CAPS[r.cap].t)}</p>
+ <p class="meta">${esc(r.ft)}</p>
+ <h2>${esc(r.t)}</h2>
+ <p class="lugar"><span>${esc(bloqueado?'Lugar privado':(info.n||''))}</span>${bloqueado?'':estado}</p>
+ ${bloqueado?`<div class="gate"><p>Este recuerdo es solo para ti.</p><form id="gateF" novalidate><input id="code" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" aria-label="Código de tres dígitos" placeholder="···"><button class="btn prim">Abrir</button></form><span class="err" id="gateErr" aria-live="polite"></span></div>`:`<div class="cuerpo">
+ ${narr}
+ ${todasF.length?`<div class="fotos">${todasF.map((f,k)=>`<img src="${f.s}" alt="Fotografía ${k+1} de ${esc(r.t)}" loading="lazy"${f.w?` width="${f.w}" height="${f.h}" style="aspect-ratio:${f.w}/${f.h}"`:''}>`).join('')}</div>${PIES[r.id]?`<p class="pie">${esc(PIES[r.id])}</p>`:''}`:(ed?`<div class="fotos"><div class="vacia">Fotografía pendiente</div></div>`:'')}
+ ${hl.length?`<div class="hilo">${hl.map(h=>typeof h==='string'?`<div>${esc(h)}</div>`:`<div><span>${esc(h.txt)}<button data-a="ir" data-id="${esc(h.id)}">${esc(h.lk)}</button></span></div>`).join('')}</div>`:''}
+ ${emb||ed?`<div class="son"><div class="h"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FF8A3D" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 9v6M9.5 5v14M14 8v8M18.5 10.5v3"/></svg><span>La canción de este recuerdo</span><a href="${PLAYLIST}" target="_blank" rel="noopener">Playlist ↗</a></div>
+  ${emb?`<iframe src="${emb}" loading="lazy" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" title="Canción en Spotify"></iframe>`:''}
+  ${ed?`<input id="cancion" value="${esc(cancion)}" placeholder="Enlace de Spotify" aria-label="Enlace de la canción" data-id="${esc(r.id)}">`:''}</div>`:''}
+ <div class="fila ed"><label class="btn file">Añadir fotos<input type="file" accept="image/*" multiple data-a="fotos"></label>${fotos.length?'<button class="btn" data-a="quitarFotos">Quitar fotos</button>':''}${!r.propio&&info.tipo!=='digital'&&info.tipo!=='fuera'?`<button class="btn" data-a="ubicar" data-p="${esc(r.p)}">${c?'Corregir ubicación':'Ubicar'}</button>`:''}${r.propio?`<button class="btn" data-a="editar" data-id="${esc(r.id)}">Editar</button><button class="btn" data-a="borrar" data-id="${esc(r.id)}">Borrar</button>`:''}</div></div>`}
+ ${r.fin?`<div class="fila"><button class="btn prim" data-a="final">Lo que sigue</button></div>`:''}
+ <nav class="nav"><button data-a="ir" data-id="${lista[i-1]?.id||''}" ${i?'':'disabled'}>${i?'‹ '+esc(lista[i-1].t):''}</button><button data-a="${lista[i+1]?'ir':'final'}" data-id="${lista[i+1]?.id||''}">${lista[i+1]?esc(lista[i+1].t)+' ›':'Lo que sigue ›'}</button></nav>`;
+ hoja.scrollTop=0;
+};
+hoja.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b||b.tagName==='INPUT')return;const a=b.dataset.a;
+ if(a==='cerrar'){parar();cerrarHoja()}
+ if(a==='ir'&&b.dataset.id){parar();abrirRec(b.dataset.id)}
+ if(a==='final')final();
+ if(a==='mostrar'){$('#intimo').hidden=true;$('#narr').hidden=false}
+ if(a==='ubicar')empezarColocar(b.dataset.p);
+ if(a==='quitarFotos'){if(b.dataset.ok){await ponerFotos(actual,[]);abrirRec(actual,false)}else{b.dataset.ok=1;b.textContent='¿Seguro? Toca otra vez'}}
+ if(a==='nuevo')empezarColocar(null);
+ if(a==='editar')formulario({...PROPIOS.find(x=>x.id===b.dataset.id)});
+ if(a==='borrar'){if(b.dataset.ok){PROPIOS=PROPIOS.filter(x=>x.id!==b.dataset.id);guardarPropios();refrescar();cerrarHoja()}else{b.dataset.ok=1;b.textContent='¿Seguro? Toca otra vez'}}
+ if(a==='copiar'){try{await navigator.clipboard.writeText($('#json').value);b.textContent='Copiado'}catch(err){$('#json').select();b.textContent='Selecciona y copia'}}
+ if(a==='importar')importar(b);
+ if(a==='sector'){const s=SECTORES[+b.dataset.i];map.flyTo([s[1],s[2]],s[3],{duration:1.4})}
+ if(a==='estilo')estilo(b.dataset.e);
+ if(a==='ciudad')verCiudad();
+});
+let abierto=false,reciente=false;
+const valido=v=>/^\d{3}$/.test(v)&&(+v)*7+3===829;
+hoja.addEventListener('input',e=>{if(e.target.id!=='code')return;const v=e.target.value.replace(/\D/g,'').slice(0,3);if(v!==e.target.value)e.target.value=v;$('#gateErr').textContent='';e.target.closest('.gate').classList.remove('mal')});
+hoja.addEventListener('submit',e=>{if(e.target.id!=='gateF')return;e.preventDefault();const inp=$('#code'),g=inp.closest('.gate');
+ if(valido(inp.value)){abierto=true;reciente=true;g.classList.add('ok');setTimeout(()=>abrirRec(actual,false),450)}
+ else{g.classList.remove('mal');void g.offsetWidth;g.classList.add('mal');$('#gateErr').textContent=inp.value.length<3?'Son tres números.':'Ese no es. Intenta otra vez.';inp.value='';inp.focus()}});
+hoja.addEventListener('change',async e=>{
+ if(e.target.id==='cancion'){const v=e.target.value.trim();if(v)AJ.canciones[e.target.dataset.id]=v;else delete AJ.canciones[e.target.dataset.id];guardarAJ();abrirRec(actual,false)}
+ if(e.target.dataset.a==='fotos'){const id=actual,prev=await fotosDe(id),nuevas=[];for(const f of e.target.files){const u=await reducir(f);if(u)nuevas.push(u)}await ponerFotos(id,prev.concat(nuevas));abrirRec(id,false)}
+});
+
+/* ---------- recorrer ---------- */
+let timer=null;
+const parar=()=>{clearInterval(timer);timer=null};
+const etiqueta=()=>{$('#recorrer span').textContent=actual?'Siguiente recuerdo':'Recorrer la historia'};
+const reanudar=()=>{};
+const paso=(d,auto=false)=>{
+ const lista=todos();let i=lista.findIndex(r=>r.id===actual);
+ if(i<0&&d>0){escena(0,auto);return}
+ i=i<0?lista.length-1:i+d;
+ if(i>=lista.length){final();return}
+ if(i<0)return;
+ const prev=lista[i-d],sig=lista[i];
+ if(d>0&&prev&&sig.cap!==prev.cap){if(auto){clearInterval(timer)}escena(sig.cap,auto);if(auto)despues=()=>{abrirRec(sig.id);reanudar()};return}
+ abrirRec(sig.id);
+};
+$('#recorrer').addEventListener('click',()=>{if(!actual)escena(0,false);else paso(1)});
+$('#ant').addEventListener('click',()=>{parar();paso(-1)});
+$('#sig').addEventListener('click',()=>{parar();paso(1)});
+document.addEventListener('keydown',e=>{if(e.target.matches('input,textarea'))return;if(e.key==='ArrowRight'){parar();if(!esc$.classList.contains('fuera'))cerrarEscena();else paso(1)}if(e.key==='ArrowLeft'){parar();paso(-1)}if(e.key==='Escape'){if(colocando)terminarColocar();else if(!esc$.classList.contains('fuera')){despues=null;cerrarEscena()}else{parar();cerrarHoja()}}});
+
+/* ---------- edición: colocar / ubicar ---------- */
+let colocando=null;
+const empezarColocar=pid=>{if(!editar())return;parar();colocando={pid};hoja.classList.remove('on');$('#avisoTxt').textContent=pid?`Toca el mapa donde está «${lugar(pid).n}».`:'Toca cualquier punto del mapa para colocar el recuerdo.';$('#aviso').classList.add('on');map.getContainer().style.cursor='crosshair'};
+const terminarColocar=()=>{colocando=null;$('#aviso').classList.remove('on');map.getContainer().style.cursor=''};
+$('#avisoX').addEventListener('click',()=>{const id=actual;terminarColocar();if(id)abrirRec(id,false)});
+map.on('click',e=>{if(!colocando)return;const {pid}=colocando,ll=e.latlng;terminarColocar();
+ if(pid){AJ.lugares[pid]={lat:+ll.lat.toFixed(6),lng:+ll.lng.toFixed(6)};guardarAJ();refrescar();abrirRec(actual,true)}
+ else formulario({lat:ll.lat,lng:ll.lng})});
+const formulario=r=>{
+ hoja.className='hoja on';actual=null;
+ hoja.innerHTML=`<button class="cerrar" data-a="cerrar" aria-label="Cerrar">✕</button><p class="ojo">${r.id?'Editar recuerdo':'Nuevo recuerdo'}</p><h2>${r.id?esc(r.titulo):'Lo que sigue'}</h2><p class="meta" style="margin-bottom:14px">${r.lat.toFixed(5)}°, ${r.lng.toFixed(5)}°</p>
+ <form id="f"><div class="campo"><label for="t">Título</label><input id="t" required value="${esc(r.titulo)}"></div>
+ <div class="campo"><label for="d">Fecha</label><input id="d" type="date" value="${esc(r.fecha)}"></div>
+ <div class="campo"><label for="lg">Lugar</label><input id="lg" value="${esc(r.lugar)}"></div>
+ <div class="campo"><label for="n">Narración</label><textarea id="n">${esc(r.nota)}</textarea></div>
+ <div class="fila"><button type="button" class="btn" data-a="cerrar">Cancelar</button><button class="btn prim">Guardar</button></div></form>`;
+ $('#t').focus();
+ $('#f').addEventListener('submit',ev=>{ev.preventDefault();const d={id:r.id||'u'+Date.now().toString(36),lat:r.lat,lng:r.lng,titulo:$('#t').value.trim(),fecha:$('#d').value,lugar:$('#lg').value.trim(),nota:$('#n').value.trim()};
+  PROPIOS=PROPIOS.filter(x=>x.id!==d.id).concat(d);guardarPropios();refrescar();abrirRec(d.id)});
+};
+
+/* ---------- índice, explorar, playlist ---------- */
+const SECTORES=[['Centro Histórico',10.4236,-75.5497,16],['San Diego',10.4280,-75.5468,16],['Getsemaní',10.4205,-75.5460,16],['Bocagrande',10.3990,-75.5560,15],['Castillogrande',10.3925,-75.5500,16],['El Laguito',10.3960,-75.5640,16],['Manga',10.4125,-75.5345,15],['Pie de la Popa',10.4190,-75.5310,16],['El Cabrero',10.4320,-75.5440,16],['Marbella',10.4375,-75.5390,16],['Crespo',10.4470,-75.5170,15],['La Boquilla',10.4780,-75.4950,15],['El Bosque',10.3960,-75.5060,15],['Ternera',10.3830,-75.4700,15],['San José de los Campanos',10.3800,-75.4610,15],['UTB · Campus Ternera',10.3703,-75.4653,17],['Sur de Cartagena',10.3790,-75.4900,14]];
+const ESTILOS=[['noche','Atardecer'],['azul','Noche azul'],['original','Mapa claro']];
+const estilo=e=>{if(!ESTILOS.some(x=>x[0]===e))e='noche';const m=$('#map');m.classList.remove('noche','azul');if(e!=='original')m.classList.add(e);ls.set('adld.estilo2',e);document.querySelectorAll('.est button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.e===e))};
+estilo(ls.get('adld.estilo2','noche'));
+$('#bExplorar').addEventListener('click',()=>{parar();actual=null;marcar();hoja.className='hoja on';const e=ls.get('adld.estilo2','noche');
+ hoja.innerHTML=`<button class="cerrar" data-a="cerrar" aria-label="Cerrar">✕</button><p class="ojo">Explorar</p><h2>Toda Cartagena</h2><p class="meta" style="margin-bottom:14px">Barrios y calles: OpenStreetMap</p>
+ <div class="sect"><button data-a="ciudad">Toda la ciudad</button>${SECTORES.map((s,i)=>`<button data-a="sector" data-i="${i}">${s[0]}</button>`).join('')}</div>
+ <h3>Color del mapa</h3><div class="est">${ESTILOS.map(([k,t])=>`<button data-a="estilo" data-e="${k}" aria-pressed="${k===e}">${t}</button>`).join('')}</div>
+ <div class="fila ed"><button class="btn prim" data-a="nuevo">Colocar un recuerdo nuevo</button></div>`});
+const abrirPlaylist=()=>{hoja.className='hoja on';
+ hoja.innerHTML=`<button class="cerrar" data-a="cerrar" aria-label="Cerrar">✕</button><p class="ojo">Banda sonora</p><h2>Nuestra playlist</h2><p class="meta" style="margin-bottom:14px">Para escucharla mientras recorres el mapa.</p>
+ <a class="portada" href="${PLAYLIST}" target="_blank" rel="noopener"><img src="fotos/portada-playlist.jpg" alt="Portada de nuestra playlist" width="1170" height="887"></a>
+ <div class="fila"><a class="btn prim" href="${PLAYLIST}" target="_blank" rel="noopener" style="text-decoration:none">Abrir en Spotify ↗</a></div>`};
+$('#bPlaylist').addEventListener('click',abrirPlaylist);
+$('#bArchivo').addEventListener('click',()=>{parar();actual=null;marcar();const lista=todos(),ed=editar();
+ hoja.className='hoja on';
+ hoja.innerHTML=`<button class="cerrar" data-a="cerrar" aria-label="Cerrar">✕</button><p class="ojo">Índice</p><h2>${lista.length} recuerdos</h2><p class="meta" style="margin-bottom:6px">Del 28 de julio al 4 de diciembre</p>
+ ${CAPS.map((c,k)=>`<h3>${c.r} · ${esc(c.t)}</h3><ul class="lista">${lista.filter(r=>r.cap===k).map(r=>`<li><button data-a="ir" data-id="${esc(r.id)}"><b>${esc(r.t)}</b><span>${esc(r.ft)}</span></button></li>`).join('')}</ul>`).join('')}
+ <div class="fila"><button class="btn prim" data-a="final">Lo que sigue</button></div>
+ ${ed?`<h3>Copia de seguridad</h3><p class="meta" style="margin-bottom:8px">Ubicaciones, canciones y recuerdos añadidos en este navegador (sin fotos).</p>
+ <textarea class="json" id="json" aria-label="Datos en JSON">${esc(JSON.stringify({v:1,ajustes:AJ,recuerdos:PROPIOS}))}</textarea>
+ <div class="fila"><button class="btn" data-a="copiar">Copiar</button><button class="btn" data-a="importar">Importar</button></div>`:''}`});
+const importar=b=>{try{const d=JSON.parse($('#json').value);const aj=d.ajustes||{},rs=Array.isArray(d.recuerdos)?d.recuerdos:[];
+ const lug={};Object.entries(aj.lugares||{}).forEach(([k,v])=>{if(P[k]&&isFinite(v?.lat)&&isFinite(v?.lng))lug[k]={lat:+v.lat,lng:+v.lng}});
+ const can={};Object.entries(aj.canciones||{}).forEach(([k,v])=>{can[String(k)]=String(v)});
+ AJ={lugares:lug,canciones:can};PROPIOS=rs.filter(r=>isFinite(r.lat)&&isFinite(r.lng)).map(r=>({id:String(r.id||'u'+Math.random().toString(36).slice(2)),lat:+r.lat,lng:+r.lng,titulo:String(r.titulo||''),fecha:/^\d{4}-\d{2}-\d{2}$/.test(r.fecha)?r.fecha:'',lugar:String(r.lugar||''),nota:String(r.nota||'')}));
+ guardarAJ();guardarPropios();refrescar();b.textContent='Importado'}catch(err){b.textContent='Texto no válido'}};
+
+/* ---------- arranque ---------- */
+const refrescar=()=>{pintarMapa();pintarTL()};
+document.body.classList.toggle('editar',location.hash==='#editar');
+refrescar();
+const salirIntro=()=>{$('#intro').classList.add('fuera');setTimeout(()=>$('#intro').remove(),1100)};
+$('#comenzar').addEventListener('click',()=>{salirIntro();escena(0,false)});
+$('#libre').addEventListener('click',salirIntro);
+window.addEventListener('hashchange',refrescar);
+window.__adld={map,H,P,todos,abrirRec,final,escena};
+}
+</script>
+</body>
+</html>
